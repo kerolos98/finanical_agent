@@ -14,7 +14,7 @@ mcp = FastMCP("financial-analyst-server")
     name="get_portfolio_prices",
     description="Fetch current prices and total value. Supports multiple input formats.",
 )
-def get_portfolio_prices(portfolio_input: any) -> dict:
+def get_portfolio_prices(portfolio_input: dict | list[dict]) -> dict:
     # --- NORMALIZATION LOGIC ---
     items = []
     if isinstance(portfolio_input, dict):
@@ -66,7 +66,7 @@ def get_portfolio_prices(portfolio_input: any) -> dict:
     name="get_dividend_report",
     description="Calculates upcoming dividends. Handles both list and dict portfolio structures.",
 )
-def get_dividend_report(portfolio_input: any) -> dict:
+def get_dividend_report(portfolio_input: dict | list[dict]) -> dict:
     import datetime
 
     # --- NORMALIZATION LOGIC ---

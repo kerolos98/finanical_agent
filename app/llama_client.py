@@ -25,13 +25,19 @@ class LlamaClient:
             payload["tools"] = tools
 
         response = requests.post(self.api_url, json=payload, timeout=600)
-        response.raise_for_status()
+        try:
+            response.raise_for_status()
+        except requests.HTTPError as error:
+            detail = response.text[:2000]
+            raise requests.HTTPError(
+                f"llama.cpp API returned HTTP {response.status_code}: {detail}",
+                response=response,
+            ) from error
         return response.json()
 
     @staticmethod
     def map_tool(mcp_tool):
-        schema = mcp_tool.inputSchema.copy()
-        schema.pop("additionalProperties", None)
+        schema = _clean_schema(mcp_tool.inputSchema)
         return {
             "type": "function",
             "function": {
@@ -40,3 +46,15 @@ class LlamaClient:
                 "parameters": schema,
             },
         }
+
+
+def _clean_schema(value):
+    if isinstance(value, dict):
+        return {
+            key: _clean_schema(item)
+            for key, item in value.items()
+            if key != "additionalProperties"
+        }
+    if isinstance(value, list):
+        return [_clean_schema(item) for item in value]
+    return value

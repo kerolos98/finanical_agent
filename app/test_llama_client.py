@@ -1,9 +1,11 @@
 import asyncio
+import requests
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from app.client import MCPClient
+from app.llama_client import LlamaClient
 
 
 class FakeSession:
@@ -33,7 +35,7 @@ class FakeSession:
 
 
 def api_response(message):
-    response = unittest.mock.Mock()
+    response = Mock()
     response.json.return_value = {"choices": [{"message": message}]}
     return response
 
@@ -72,3 +74,48 @@ class LlamaClientTests(unittest.TestCase):
             first_payload["tools"][0]["function"]["name"], "get_stock_price"
         )
         self.assertEqual(second_payload["messages"][-1]["tool_call_id"], "call-1")
+
+    def test_map_tool_removes_nested_additional_properties(self):
+        tool = SimpleNamespace(
+            name="portfolio_value",
+            description="Calculate portfolio value",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "portfolio": {
+                        "anyOf": [
+                            {
+                                "type": "object",
+                                "additionalProperties": {"type": "number"},
+                            },
+                            {"type": "array", "items": {"type": "object"}},
+                        ]
+                    }
+                },
+                "additionalProperties": False,
+            },
+        )
+
+        mapped = LlamaClient.map_tool(tool)
+        params = mapped["function"]["parameters"]
+
+        self.assertNotIn("additionalProperties", params)
+        self.assertNotIn(
+            "additionalProperties",
+            params["properties"]["portfolio"]["anyOf"][0],
+        )
+        self.assertEqual(len(params["properties"]["portfolio"]["anyOf"]), 2)
+
+    def test_http_errors_include_llama_server_response(self):
+        response = Mock()
+        response.status_code = 400
+        response.text = "invalid tool schema"
+        response.raise_for_status.side_effect = requests.HTTPError(
+            "400 Client Error"
+        )
+
+        with patch("app.llama_client.requests.post", return_value=response):
+            with self.assertRaisesRegex(
+                requests.HTTPError, "HTTP 400: invalid tool schema"
+            ):
+                LlamaClient().chat([{"role": "user", "content": "hello"}])
