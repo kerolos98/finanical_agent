@@ -24,6 +24,10 @@ CPU inference uses two llama.cpp threads by default. Adjust `LLAMA_THREADS` and
 tokens by default; raise `LLAMA_MAX_TOKENS` if you prefer longer answers over
 response speed.
 
+Chat requests and audio transcription run in a background worker, so the chat
+input remains available while work is in progress. Submitted requests are
+queued and processed one at a time to avoid overloading the CPU model.
+
 Here is a demo link [kerolos98/financial-agent](https://huggingface.co/spaces/kerolos98/financial-agent). The app also supports Gemini integration.
 
 An AI agent that follows MCP standards where the LLM got access to tools and resources , prompts and interacts with the server through a client to trigger them
