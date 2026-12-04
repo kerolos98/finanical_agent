@@ -59,7 +59,7 @@ class LlamaClientTests(unittest.TestCase):
             api_response({"role": "assistant", "content": "AAPL is $100."}),
         ]
 
-        with patch("app.client.requests.post", side_effect=responses) as post:
+        with patch("app.llama_client.requests.post", side_effect=responses) as post:
             answer = asyncio.run(client.llama_process_query("portfolio overview"))
 
         self.assertEqual(answer, "AAPL is $100.")

@@ -2,13 +2,11 @@ import asyncio
 from typing import Optional
 from contextlib import AsyncExitStack
 import json
-import requests
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from google import genai
-from google.genai import types
 
 from dotenv import load_dotenv
 import os
@@ -16,10 +14,10 @@ import sys
 
 load_dotenv()  # load environment variables from .env
 
-LLAMA_API_URL = os.getenv(
-    "LLAMA_API_URL", "http://127.0.0.1:8080/v1/chat/completions"
-)
-LLAMA_MODEL = os.getenv("LLAMA_MODEL", "ternary-bonsai-ptq1")
+if __package__:
+    from .llama_client import LlamaClient
+else:
+    from llama_client import LlamaClient
 
 
 class MCPClient:
@@ -27,6 +25,7 @@ class MCPClient:
         # Initialize session and client objects
         self.session: Optional[ClientSession] = None
         self.exit_stack = AsyncExitStack()
+        self.llama = LlamaClient()
         self.gemini = genai.Client(api_key=os.getenv("GEMINI_KEY")) if os.getenv("GEMINI_KEY") else None
 
     async def connect_to_server(self, server_script_path: str):
@@ -63,7 +62,7 @@ class MCPClient:
         # 1. Get MCP tools and map to llama.cpp
         # -------------------------------
         mcp_tools_resp = await self.session.list_tools()
-        llama_tools = [map_mcp_tool(tool) for tool in mcp_tools_resp.tools]
+        llama_tools = [self.llama.map_tool(tool) for tool in mcp_tools_resp.tools]
 
         query_lower = query.lower()
         ticker = None
@@ -93,7 +92,7 @@ class MCPClient:
                 {"role": "user", "content": query},
             ]
 
-            extraction_resp = llama_chat(
+            extraction_resp = self.llama.chat(
                 extraction_messages, temperature=0.1, max_tokens=64
             )
 
@@ -154,7 +153,7 @@ class MCPClient:
         # -------------------------------
 
         while True:
-            response = llama_chat(
+            response = self.llama.chat(
                 messages,
                 tools=llama_tools,
                 temperature=0.7,
@@ -324,35 +323,6 @@ def map_mcp_to_gemini(mcp_tool):
         "name": mcp_tool.name,
         "description": mcp_tool.description,
         "parameters": schema,
-    }
-
-
-def llama_chat(messages, tools=None, **options):
-    payload = {
-        "model": LLAMA_MODEL,
-        "messages": messages,
-        "chat_template_kwargs": {"enable_thinking": False},
-        **options,
-    }
-    if tools is not None:
-        payload["tools"] = tools
-
-    response = requests.post(LLAMA_API_URL, json=payload, timeout=600)
-    response.raise_for_status()
-    return response.json()
-
-
-def map_mcp_tool(mcp_tool):
-    schema = mcp_tool.inputSchema.copy()
-    if "additionalProperties" in schema:
-        del schema["additionalProperties"]
-    return {
-        "type": "function",
-        "function": {
-            "name": mcp_tool.name,
-            "description": mcp_tool.description,
-            "parameters": schema,
-        },
     }
 
 
