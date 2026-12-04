@@ -33,7 +33,7 @@ ADD app /app
 
 RUN chmod +x /app/start.sh
 ENV LLAMA_API_URL="http://127.0.0.1:8080/v1/chat/completions"
-ENV LLAMA_MODEL="ternary-bonsai-ptq1"
+ENV LLAMA_MODEL="ternary-bonsai-2-2b-pq2"
 
 ENTRYPOINT []
 

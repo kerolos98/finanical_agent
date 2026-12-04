@@ -9,11 +9,11 @@ pinned: false
 ---
 
 # Financial Agent
-Financial analyst using PrismML's Ternary Bonsai 2 4B GGUF model and MCP.
+Financial analyst using PrismML's Ternary Bonsai 2 2B GGUF model and MCP.
 
-The Docker image runs the `PTQ1_0` model through PrismML's llama.cpp fork. On
-first start, `app/start.sh` downloads the model from Hugging Face; it is not
-included in the Docker image. The default configuration runs on CPU.
+The Docker image runs the `PQ2_0` model (about 517 MB) through PrismML's
+llama.cpp fork. On first start, `app/start.sh` downloads it from Hugging Face;
+it is not included in the Docker image. The default configuration runs on CPU.
 `MODEL_PATH` can point to a persistent model cache.
 
 The model server listens on localhost port 8080, and the Streamlit app listens

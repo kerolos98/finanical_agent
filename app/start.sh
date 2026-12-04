@@ -1,10 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 
-MODEL_NAME="Ternary-Bonsai-2-4B-PTQ1_0"
+MODEL_NAME="Ternary-Bonsai-2-2B-PQ2_0"
 MODEL_PATH="${MODEL_PATH:-/app/models/${MODEL_NAME}.gguf}"
-MODEL_REVISION="50ebba61be85e5be07e8083db468ace0fc1bac43"
-MODEL_URL="https://huggingface.co/prism-ml/Ternary-Bonsai-2-4B-gguf/resolve/${MODEL_REVISION}/${MODEL_NAME}.gguf"
+MODEL_REPOSITORY="prism-ml/Ternary-Bonsai-2-2B-gguf"
+MODEL_REVISION="a6032a5089ac27e96be3a80c7b42d1ad0bd89887"
+MODEL_URL="https://huggingface.co/${MODEL_REPOSITORY}/resolve/${MODEL_REVISION}/${MODEL_NAME}.gguf"
 
 # Download the model on first start instead of baking nearly 1 GB into the image.
 if [ ! -s "$MODEL_PATH" ]; then
@@ -17,7 +18,7 @@ fi
 echo "Starting PrismML llama.cpp..."
 /opt/llama/llama-server \
   --model "$MODEL_PATH" \
-  --alias "${LLAMA_MODEL:-ternary-bonsai-ptq1}" \
+  --alias "${LLAMA_MODEL:-ternary-bonsai-2-2b-pq2}" \
   --host 127.0.0.1 \
   --port 8080 \
   --ctx-size "${LLAMA_CTX_SIZE:-8192}" \
