@@ -7,12 +7,16 @@ LLAMA_API_URL = os.getenv(
     "LLAMA_API_URL", "http://127.0.0.1:8080/v1/chat/completions"
 )
 LLAMA_MODEL = os.getenv("LLAMA_MODEL", "ternary-bonsai-2-2b-pq2")
+LLAMA_MAX_TOKENS = int(os.getenv("LLAMA_MAX_TOKENS", "1536"))
 
 
 class LlamaClient:
-    def __init__(self, api_url=LLAMA_API_URL, model=LLAMA_MODEL):
+    def __init__(
+        self, api_url=LLAMA_API_URL, model=LLAMA_MODEL, max_tokens=LLAMA_MAX_TOKENS
+    ):
         self.api_url = api_url
         self.model = model
+        self.max_tokens = max_tokens
 
     def chat(self, messages, tools=None, **options):
         payload = {
