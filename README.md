@@ -9,8 +9,17 @@ pinned: false
 ---
 
 # Financial Agent
-Financial analyst using Qwen and MCP.
+Financial analyst using PrismML's Ternary Bonsai 2 4B GGUF model and MCP.
 
-Here is a demo link [kerolos98/financial-agent](https://huggingface.co/spaces/kerolos98/financial-agent) Note: the tool is faster locally if you are using a GPU,it supports gemini integration and other ollama models 
+The Docker image runs the `PTQ1_0` model through PrismML's llama.cpp fork. On
+first start, `app/start.sh` downloads the model from Hugging Face; it is not
+included in the Docker image. The default configuration runs on CPU.
+`MODEL_PATH` can point to a persistent model cache.
+
+The model server listens on localhost port 8080, and the Streamlit app listens
+on port 8501. To use a different model-server URL or model alias, set
+`LLAMA_API_URL` or `LLAMA_MODEL`.
+
+Here is a demo link [kerolos98/financial-agent](https://huggingface.co/spaces/kerolos98/financial-agent). The app also supports Gemini integration.
 
 An AI agent that follows MCP standards where the LLM got access to tools and resources , prompts and interacts with the server through a client to trigger them

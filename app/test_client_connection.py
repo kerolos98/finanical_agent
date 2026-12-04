@@ -6,7 +6,7 @@ def get_stock_price(query):
     
     async def wrapper():
         await agent_client.connect_to_server(r"server/finance_server.py")
-        return await agent_client.ollama_process_query(query)
+        return await agent_client.llama_process_query(query)
     
     return asyncio.run(wrapper())
 

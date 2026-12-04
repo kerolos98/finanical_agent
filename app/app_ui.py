@@ -39,7 +39,7 @@ async def async_interact(query):
         await agent_client.connect_to_server(r"server/finance_server.py")
         connected = True
     # run the query and return result
-    return await agent_client.ollama_process_query(query)
+    return await agent_client.llama_process_query(query)
 
 
 def interact(query):
