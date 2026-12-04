@@ -70,8 +70,18 @@ class LlamaClientTests(unittest.TestCase):
         )
         first_payload = post.call_args_list[0].kwargs["json"]
         second_payload = post.call_args_list[1].kwargs["json"]
+        first_roles = [message["role"] for message in first_payload["messages"]]
+        self.assertEqual(first_roles[:2], ["system", "user"])
+        self.assertEqual(first_roles.count("system"), 1)
+        self.assertIn("portfolio_analysis_prompt", first_payload["messages"][0]["content"])
+        self.assertIn("User portfolio:", first_payload["messages"][0]["content"])
+        self.assertIn("Investment rules:", first_payload["messages"][0]["content"])
         self.assertEqual(
             first_payload["tools"][0]["function"]["name"], "get_stock_price"
+        )
+        self.assertEqual(
+            [message["role"] for message in second_payload["messages"]].count("system"),
+            1,
         )
         self.assertEqual(second_payload["messages"][-1]["tool_call_id"], "call-1")
 

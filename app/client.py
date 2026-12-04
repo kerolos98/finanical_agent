@@ -134,14 +134,15 @@ class MCPClient:
         # 5. Initialize message history
         # -------------------------------
         messages = [
-            {"role": "system", "content": system_prompt},
             {
                 "role": "system",
-                "content": f"User portfolio:\n{portfolio.contents[0].text}",
-            },
-            {
-                "role": "system",
-                "content": f"Investment rules:\n{rules.contents[0].text}",
+                "content": "\n\n".join(
+                    [
+                        system_prompt,
+                        f"User portfolio:\n{portfolio.contents[0].text}",
+                        f"Investment rules:\n{rules.contents[0].text}",
+                    ]
+                ),
             },
             {"role": "user", "content": query},
         ]
