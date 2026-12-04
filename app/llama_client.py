@@ -6,7 +6,7 @@ import requests
 LLAMA_API_URL = os.getenv(
     "LLAMA_API_URL", "http://127.0.0.1:8080/v1/chat/completions"
 )
-LLAMA_MODEL = os.getenv("LLAMA_MODEL", "ternary-bonsai-ptq1")
+LLAMA_MODEL = os.getenv("LLAMA_MODEL", "ternary-bonsai-2-2b-pq2")
 
 
 class LlamaClient:
