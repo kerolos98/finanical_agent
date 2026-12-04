@@ -9,6 +9,9 @@ from app.llama_client import LlamaClient
 
 
 class FakeSession:
+    def __init__(self):
+        self.prompt_calls = []
+
     async def list_tools(self):
         tool = SimpleNamespace(
             name="get_stock_price",
@@ -22,6 +25,7 @@ class FakeSession:
         return SimpleNamespace(tools=[tool])
 
     async def get_prompt(self, name, arguments=None):
+        self.prompt_calls.append(name)
         return SimpleNamespace(
             messages=[SimpleNamespace(content=SimpleNamespace(text=name))]
         )
@@ -41,6 +45,21 @@ def api_response(message):
 
 
 class LlamaClientTests(unittest.TestCase):
+    def test_stock_price_query_skips_unused_ticker_extraction(self):
+        client = MCPClient()
+        client.session = FakeSession()
+        client.llama.chat = Mock(
+            return_value={"choices": [{"message": {"content": "Price response"}}]}
+        )
+
+        answer = asyncio.run(
+            client.llama_process_query("What is Apple's stock price?")
+        )
+
+        self.assertEqual(answer, "Price response")
+        self.assertEqual(client.llama.chat.call_count, 1)
+        self.assertNotIn("extract_ticker_prompt", client.session.prompt_calls)
+
     def test_chat_completions_execute_mcp_tool_and_continue(self):
         client = MCPClient()
         client.session = FakeSession()

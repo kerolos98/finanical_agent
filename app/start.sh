@@ -7,7 +7,7 @@ MODEL_REPOSITORY="prism-ml/Ternary-Bonsai-2-2B-gguf"
 MODEL_REVISION="a6032a5089ac27e96be3a80c7b42d1ad0bd89887"
 MODEL_URL="https://huggingface.co/${MODEL_REPOSITORY}/resolve/${MODEL_REVISION}/${MODEL_NAME}.gguf"
 
-# Download the model on first start instead of baking nearly 1 GB into the image.
+# Download the model on first start instead of baking it into the image.
 if [ ! -s "$MODEL_PATH" ]; then
   echo "Downloading ${MODEL_NAME}..."
   mkdir -p "$(dirname "$MODEL_PATH")"
@@ -22,6 +22,8 @@ echo "Starting PrismML llama.cpp..."
   --host 127.0.0.1 \
   --port 8080 \
   --ctx-size "${LLAMA_CTX_SIZE:-8192}" \
+  --threads "${LLAMA_THREADS:-2}" \
+  --threads-batch "${LLAMA_THREADS_BATCH:-2}" \
   --n-gpu-layers 0 \
   --jinja &
 LLAMA_PID=$!

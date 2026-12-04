@@ -81,7 +81,7 @@ class MCPClient:
         ]
         is_stock_query = any(kw in query_lower for kw in stock_keywords)
 
-        if is_stock_query:
+        if is_stock_query and "analyze" in query_lower:
             # Fetch the ticker extraction prompt
             prompt_resp = await self.session.get_prompt("extract_ticker_prompt")
             extract_prompt = prompt_resp.messages[0].content.text
@@ -160,7 +160,7 @@ class MCPClient:
                 temperature=0.7,
                 top_p=0.8,
                 top_k=20,
-                max_tokens=4096,
+                max_tokens=self.llama.max_tokens,
             )
 
             message = response["choices"][0]["message"]
