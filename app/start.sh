@@ -1,27 +1,40 @@
 #!/bin/bash
+set -euo pipefail
 
-# Start the Ollama server in the background
-ollama serve &
-OLLAMA_PID=$!
+MODEL_NAME="Ternary-Bonsai-2-4B-PTQ1_0"
+MODEL_PATH="${MODEL_PATH:-/app/models/${MODEL_NAME}.gguf}"
+MODEL_REVISION="50ebba61be85e5be07e8083db468ace0fc1bac43"
+MODEL_URL="https://huggingface.co/prism-ml/Ternary-Bonsai-2-4B-gguf/resolve/${MODEL_REVISION}/${MODEL_NAME}.gguf"
 
-# Wait for API to be responsive
-echo "Waiting for Ollama API..."
-until curl -s localhost:11434/api/tags > /dev/null; do
+# Download the model on first start instead of baking nearly 1 GB into the image.
+if [ ! -s "$MODEL_PATH" ]; then
+  echo "Downloading ${MODEL_NAME}..."
+  mkdir -p "$(dirname "$MODEL_PATH")"
+  curl -fL --retry 3 --retry-delay 2 "$MODEL_URL" -o "${MODEL_PATH}.part"
+  mv "${MODEL_PATH}.part" "$MODEL_PATH"
+fi
+
+echo "Starting PrismML llama.cpp..."
+/opt/llama/llama-server \
+  --model "$MODEL_PATH" \
+  --alias "${LLAMA_MODEL:-ternary-bonsai-ptq1}" \
+  --host 127.0.0.1 \
+  --port 8080 \
+  --ctx-size "${LLAMA_CTX_SIZE:-8192}" \
+  --n-gpu-layers 0 \
+  --jinja &
+LLAMA_PID=$!
+trap 'kill "$LLAMA_PID" 2>/dev/null || true; wait "$LLAMA_PID" 2>/dev/null || true' EXIT
+
+echo "Waiting for llama.cpp model to load..."
+until curl -fsS http://127.0.0.1:8080/health > /dev/null; do
+  if ! kill -0 "$LLAMA_PID" 2>/dev/null; then
+    wait "$LLAMA_PID"
+    exit 1
+  fi
   sleep 2
 done
-
-# Pull the model
-echo "Pulling llama3.2:1b..."
-ollama pull qwen3:0.6b
-
-# Pre-warm the model (Loads it into RAM immediately)
-echo "Pre-warming model..."
-curl -X POST http://localhost:11434/api/generate -H "Content-Type: application/json" \
--d '{"model": "qwen3:0.6b", "prompt": "hi", "keep_alive": -1}'
 
 # Launch Streamlit on the standard HF port
 echo "Launching Finance Fox..."
 streamlit run app_ui.py --server.port 8501 --server.address 0.0.0.0
-
-# Keep the script alive as long as Ollama is running
-wait $OLLAMA_PID

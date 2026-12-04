@@ -1,7 +1,8 @@
 import asyncio
 from typing import Optional
 from contextlib import AsyncExitStack
-import ollama
+import json
+import requests
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
@@ -14,6 +15,11 @@ import os
 import sys
 
 load_dotenv()  # load environment variables from .env
+
+LLAMA_API_URL = os.getenv(
+    "LLAMA_API_URL", "http://127.0.0.1:8080/v1/chat/completions"
+)
+LLAMA_MODEL = os.getenv("LLAMA_MODEL", "ternary-bonsai-ptq1")
 
 
 class MCPClient:
@@ -50,14 +56,14 @@ class MCPClient:
         response = await self.session.list_tools()
         print("\nConnected to server with tools:", [tool.name for tool in response.tools])
 
-    async def ollama_process_query(self, query: str) -> str:
-        """Process a query using Ollama + MCP tools with prompts, resources, and automatic ticker extraction."""
+    async def llama_process_query(self, query: str) -> str:
+        """Process a query using llama.cpp + MCP tools and automatic ticker extraction."""
 
         # -------------------------------
-        # 1. Get MCP tools and map to Ollama
+        # 1. Get MCP tools and map to llama.cpp
         # -------------------------------
         mcp_tools_resp = await self.session.list_tools()
-        ollama_tools = [map_ollama_tool(tool) for tool in mcp_tools_resp.tools]
+        llama_tools = [map_mcp_tool(tool) for tool in mcp_tools_resp.tools]
 
         query_lower = query.lower()
         ticker = None
@@ -81,17 +87,19 @@ class MCPClient:
             prompt_resp = await self.session.get_prompt("extract_ticker_prompt")
             extract_prompt = prompt_resp.messages[0].content.text
 
-            # Ask Ollama to extract ticker
+            # Ask the model to extract the ticker
             extraction_messages = [
                 {"role": "system", "content": extract_prompt},
                 {"role": "user", "content": query},
             ]
 
-            extraction_resp = ollama.chat(
-                model="qwen3:0.6b", messages=extraction_messages, options={"temperature": 0.1}
+            extraction_resp = llama_chat(
+                extraction_messages, temperature=0.1, max_tokens=64
             )
 
-            ticker_candidate = extraction_resp["message"]["content"].strip().upper()
+            ticker_candidate = (
+                extraction_resp["choices"][0]["message"]["content"].strip().upper()
+            )
             if ticker_candidate != "UNKNOWN":
                 ticker = ticker_candidate
 
@@ -146,15 +154,20 @@ class MCPClient:
         # -------------------------------
 
         while True:
-            response = ollama.chat(
-                model="qwen3:0.6b", messages=messages, tools=ollama_tools, options={"temperature": 0.1}, keep_alive=-1
+            response = llama_chat(
+                messages,
+                tools=llama_tools,
+                temperature=0.7,
+                top_p=0.8,
+                top_k=20,
+                max_tokens=4096,
             )
 
-            message = response["message"]
-            tool_calls = message.get("tool_calls")
+            message = response["choices"][0]["message"]
+            tool_calls = message.get("tool_calls") or []
 
             if not tool_calls:
-                final_output.append(message["content"])
+                final_output.append(message.get("content") or "")
                 break
 
             messages.append(message)
@@ -163,11 +176,17 @@ class MCPClient:
             for call in tool_calls:
                 tool_name = call["function"]["name"]
                 tool_args = call["function"]["arguments"]
+                if isinstance(tool_args, str):
+                    tool_args = json.loads(tool_args)
 
                 result = await self.session.call_tool(tool_name, tool_args)
 
                 messages.append(
-                    {"role": "tool", "name": tool_name, "content": str(result.content)}
+                    {
+                        "role": "tool",
+                        "tool_call_id": call["id"],
+                        "content": str(result.content),
+                    }
                 )
 
         return "\n".join(final_output)
@@ -251,7 +270,7 @@ class MCPClient:
                 if query.lower() == "quit":
                     break
 
-                response = await self.ollama_process_query(query)
+                response = await self.llama_process_query(query)
                 print("\n" + response)
 
             except Exception as e:
@@ -308,7 +327,22 @@ def map_mcp_to_gemini(mcp_tool):
     }
 
 
-def map_ollama_tool(mcp_tool):
+def llama_chat(messages, tools=None, **options):
+    payload = {
+        "model": LLAMA_MODEL,
+        "messages": messages,
+        "chat_template_kwargs": {"enable_thinking": False},
+        **options,
+    }
+    if tools is not None:
+        payload["tools"] = tools
+
+    response = requests.post(LLAMA_API_URL, json=payload, timeout=600)
+    response.raise_for_status()
+    return response.json()
+
+
+def map_mcp_tool(mcp_tool):
     schema = mcp_tool.inputSchema.copy()
     if "additionalProperties" in schema:
         del schema["additionalProperties"]
