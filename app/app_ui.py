@@ -9,13 +9,50 @@ def get_task_executor():
     return ThreadPoolExecutor(max_workers=1, thread_name_prefix="finance-chat")
 
 
-# Initialize and Display Chat
+# Initialize chat state before processing input so a completion-triggered rerun
+# cannot discard a message that the user just submitted.
 if "messages" not in st.session_state:
     st.session_state.messages = []
+
+if "background_tasks" not in st.session_state:
+    st.session_state.background_tasks = []
+
+user_input = st.chat_input("Ask a finance question")
+
+if user_input:
+    prompt = user_input.strip()
+    if prompt:
+        pending_tasks = list(st.session_state.background_tasks)
+        pending_indices = {
+            task["user_message_index"] for task in pending_tasks
+        }
+        history = [
+            message
+            for index, message in enumerate(st.session_state.messages)
+            if index not in pending_indices
+        ]
+        st.session_state.messages.append({"role": "user", "content": prompt})
+        user_message_index = len(st.session_state.messages) - 1
+
+        future = get_task_executor().submit(
+            run_query, prompt, history, pending_tasks
+        )
+        st.session_state.background_tasks.append(
+            {
+                "future": future,
+                "label": prompt,
+                "user_message_index": user_message_index,
+            }
+        )
+
 
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
+
+if not st.session_state.messages:
+    with st.chat_message("assistant"):
+        st.write("Hello, I'm your finance assistant. Ask me a question.")
 
 
 @st.fragment(run_every="1s")
@@ -66,43 +103,7 @@ def render_background_tasks():
         st.session_state.background_tasks = [
             task for task in tasks if task not in completed_tasks
         ]
+        st.rerun()
 
-
-if "background_tasks" not in st.session_state:
-    st.session_state.background_tasks = []
 
 render_background_tasks()
-
-user_input = st.chat_input("Ask a finance question")
-
-if user_input:
-    prompt = user_input.strip()
-    if prompt:
-        pending_tasks = list(st.session_state.background_tasks)
-        pending_indices = {
-            task["user_message_index"] for task in pending_tasks
-        }
-        history = [
-            message
-            for index, message in enumerate(st.session_state.messages)
-            if index not in pending_indices
-        ]
-        with st.chat_message("user"):
-            st.markdown(prompt)
-        st.session_state.messages.append({"role": "user", "content": prompt})
-        user_message_index = len(st.session_state.messages) - 1
-
-        future = get_task_executor().submit(
-            run_query, prompt, history, pending_tasks
-        )
-        st.session_state.background_tasks.append(
-            {
-                "future": future,
-                "label": prompt,
-                "user_message_index": user_message_index,
-            }
-        )
-
-elif not st.session_state.messages:
-    with st.chat_message("assistant"):
-        st.write("Hello, I'm your finance assistant. Ask me a question.")
