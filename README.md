@@ -17,16 +17,18 @@ it is not included in the Docker image. The default configuration runs on CPU.
 `MODEL_PATH` can point to a persistent model cache.
 
 The model server listens on localhost port 8080, and the Streamlit app listens
-on port 8501. To use a different model-server URL or model alias, set
-`LLAMA_API_URL` or `LLAMA_MODEL`.
+on port 8501. AgentGrid orchestrates tool selection against the local
+OpenAI-compatible llama.cpp endpoint. Set `LLAMA_API_BASE` or `LLAMA_MODEL` to
+connect to a different endpoint or model alias.
 CPU inference uses two llama.cpp threads by default. Adjust `LLAMA_THREADS` and
 `LLAMA_THREADS_BATCH` for other CPU allocations. Replies are capped at 1,536
 tokens by default; raise `LLAMA_MAX_TOKENS` if you prefer longer answers over
 response speed.
 
-Chat requests and audio transcription run in a background worker, so the chat
-input remains available while work is in progress. Submitted requests are
-queued and processed one at a time to avoid overloading the CPU model.
+Chat requests run in a background worker, so the text chat input remains
+available while work is in progress. Submitted requests are queued and
+processed one at a time to avoid overloading the CPU model. Voice input and
+Whisper transcription have been removed.
 
 Here is a demo link [kerolos98/financial-agent](https://huggingface.co/spaces/kerolos98/financial-agent). The app also supports Gemini integration.
 

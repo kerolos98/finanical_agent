@@ -1,7 +1,6 @@
 import asyncio
 from typing import Optional
 from contextlib import AsyncExitStack
-import json
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
@@ -15,9 +14,9 @@ import sys
 load_dotenv()  # load environment variables from .env
 
 if __package__:
-    from .llama_client import LlamaClient
+    from .agentgrid_assistant import FinanceAssistant
 else:
-    from llama_client import LlamaClient
+    from agentgrid_assistant import FinanceAssistant
 
 
 class MCPClient:
@@ -25,7 +24,7 @@ class MCPClient:
         # Initialize session and client objects
         self.session: Optional[ClientSession] = None
         self.exit_stack = AsyncExitStack()
-        self.llama = LlamaClient()
+        self.agentgrid = None
         self.gemini = genai.Client(api_key=os.getenv("GEMINI_KEY")) if os.getenv("GEMINI_KEY") else None
 
     async def connect_to_server(self, server_script_path: str):
@@ -55,141 +54,11 @@ class MCPClient:
         response = await self.session.list_tools()
         print("\nConnected to server with tools:", [tool.name for tool in response.tools])
 
-    async def llama_process_query(self, query: str) -> str:
-        """Process a query using llama.cpp + MCP tools and automatic ticker extraction."""
-
-        # -------------------------------
-        # 1. Get MCP tools and map to llama.cpp
-        # -------------------------------
-        mcp_tools_resp = await self.session.list_tools()
-        llama_tools = [self.llama.map_tool(tool) for tool in mcp_tools_resp.tools]
-
-        query_lower = query.lower()
-        ticker = None
-
-        # -------------------------------
-        # 2. Determine if this is a stock query
-        # -------------------------------
-        stock_keywords = [
-            "stock",
-            "analyze",
-            "price",
-            "fundamentals",
-            "valuation",
-            "ma",
-            "rsi",
-        ]
-        is_stock_query = any(kw in query_lower for kw in stock_keywords)
-
-        if is_stock_query and "analyze" in query_lower:
-            # Fetch the ticker extraction prompt
-            prompt_resp = await self.session.get_prompt("extract_ticker_prompt")
-            extract_prompt = prompt_resp.messages[0].content.text
-
-            # Ask the model to extract the ticker
-            extraction_messages = [
-                {"role": "system", "content": extract_prompt},
-                {"role": "user", "content": query},
-            ]
-
-            extraction_resp = self.llama.chat(
-                extraction_messages, temperature=0.1, max_tokens=64
-            )
-
-            ticker_candidate = (
-                extraction_resp["choices"][0]["message"]["content"].strip().upper()
-            )
-            if ticker_candidate != "UNKNOWN":
-                ticker = ticker_candidate
-
-        # -------------------------------
-        # 3. Select main prompt
-        # -------------------------------
-        if "portfolio" in query_lower:
-            prompt_resp = await self.session.get_prompt("portfolio_analysis_prompt")
-        elif is_stock_query:
-            prompt_resp = (
-                await self.session.get_prompt(
-                    "stock_analysis_prompt", {"ticker": ticker or "UNKNOWN"}
-                )
-                if "analyze" in query_lower
-                else None
-            )
-        else:
-            # fallback generic prompt if needed
-            prompt_resp = await self.session.get_prompt("portfolio_analysis_prompt")
-
-        if prompt_resp:
-            system_prompt = prompt_resp.messages[0].content.text
-        else:
-            system_prompt = "You are a stock market and a finance expert please help with the following:"
-
-        # -------------------------------
-        # 4. Fetch resources
-        # -------------------------------
-        portfolio = await self.session.read_resource("portfolio://main")
-        rules = await self.session.read_resource("knowledge://investing_rules")
-
-        # -------------------------------
-        # 5. Initialize message history
-        # -------------------------------
-        messages = [
-            {
-                "role": "system",
-                "content": "\n\n".join(
-                    [
-                        system_prompt,
-                        f"User portfolio:\n{portfolio.contents[0].text}",
-                        f"Investment rules:\n{rules.contents[0].text}",
-                    ]
-                ),
-            },
-            {"role": "user", "content": query},
-        ]
-
-        final_output = []
-
-        # -------------------------------
-        # 6. Tool-handling loop
-        # -------------------------------
-
-        while True:
-            response = self.llama.chat(
-                messages,
-                tools=llama_tools,
-                temperature=0.7,
-                top_p=0.8,
-                top_k=20,
-                max_tokens=self.llama.max_tokens,
-            )
-
-            message = response["choices"][0]["message"]
-            tool_calls = message.get("tool_calls") or []
-
-            if not tool_calls:
-                final_output.append(message.get("content") or "")
-                break
-
-            messages.append(message)
-
-            # Execute each requested tool
-            for call in tool_calls:
-                tool_name = call["function"]["name"]
-                tool_args = call["function"]["arguments"]
-                if isinstance(tool_args, str):
-                    tool_args = json.loads(tool_args)
-
-                result = await self.session.call_tool(tool_name, tool_args)
-
-                messages.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": call["id"],
-                        "content": str(result.content),
-                    }
-                )
-
-        return "\n".join(final_output)
+    async def agentgrid_process_query(self, query: str) -> str:
+        """Process a query with AgentGrid's tool-selecting finance agent."""
+        if self.agentgrid is None:
+            self.agentgrid = FinanceAssistant()
+        return self.agentgrid.answer(query)
 
     async def process_query(self, query: str) -> str:
         """Process a query using Gemini and MCP tools"""
@@ -270,7 +139,7 @@ class MCPClient:
                 if query.lower() == "quit":
                     break
 
-                response = await self.llama_process_query(query)
+                response = await self.agentgrid_process_query(query)
                 print("\n" + response)
 
             except Exception as e:
@@ -290,14 +159,8 @@ class MCPClient:
 
 
 async def main():
-    """if len(sys.argv) < 2:
-        print("Usage: python client.py <path_to_server_script>")
-        sys.exit(1)
-
-    client = MCPClient()"""
     agent_client = MCPClient()
     try:
-        await agent_client.connect_to_server(r"./server/finance_server.py")
         await agent_client.chat_loop()
     finally:
         await agent_client.cleanup()

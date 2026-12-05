@@ -1,35 +1,34 @@
-import asyncio
-import os
-from typing import Callable, Optional
+import threading
 
 if __package__:
-    from .client import MCPClient
+    from .agentgrid_assistant import FinanceAssistant
 else:
-    from client import MCPClient
+    from agentgrid_assistant import FinanceAssistant
 
 
-def run_query(
-    query: str,
-    audio_bytes: Optional[bytes] = None,
-    transcriber: Optional[Callable[[bytes], str]] = None,
-):
-    if audio_bytes is not None:
-        if transcriber is None:
-            raise ValueError("An audio transcriber is required for audio input")
-        query = transcriber(audio_bytes)
+_assistant = None
+_assistant_lock = threading.Lock()
 
+
+def _get_assistant():
+    global _assistant
+    with _assistant_lock:
+        if _assistant is None:
+            _assistant = FinanceAssistant()
+        return _assistant
+
+
+def run_query(query: str, history=None, previous_tasks=None) -> str:
     if not query.strip():
-        return query, "I couldn't transcribe that audio. Please try again."
+        raise ValueError("Query must not be empty")
 
-    async def process():
-        client = MCPClient()
+    conversation = list(history or [])
+    for task in previous_tasks or []:
+        conversation.append({"role": "user", "content": task["label"]})
         try:
-            server_path = os.path.join(
-                os.path.dirname(__file__), "server", "finance_server.py"
-            )
-            await client.connect_to_server(server_path)
-            return await client.llama_process_query(query)
-        finally:
-            await client.cleanup()
+            response = task["future"].result()
+        except Exception:
+            response = "The previous request failed and has no response."
+        conversation.append({"role": "assistant", "content": response})
 
-    return query, asyncio.run(process())
+    return _get_assistant().answer(query, conversation)

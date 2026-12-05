@@ -1,8 +1,7 @@
+agentgrid-framework @ git+https://github.com/kerolos98/AgentGrid.git@fb45e10f3313bf7b8ce3c469be9d1bee7ba4da07
 mcp==1.26.0
-faster-whisper==1.2.1
 streamlit==1.55.0
 google-genai==1.2.0
-asyncio
 requests
 pandas
 numpy
